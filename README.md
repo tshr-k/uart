@@ -1,5 +1,9 @@
 # UART
 
+<p align="center">
+  <img src="diagram.svg" alt="Diagram of the UART" width="800">
+</p>
+
 A parameterised UART in SystemVerilog, including transmit and receive paths, baud-rate tick generation, buffering, and error handling. It includes C++/Verilator simulations with coverage plus bounded formal checks for the RTL.
 
 ## Repository organisation
