@@ -43,10 +43,9 @@ module uart_rx #(
     tick_count_t tick_count, tick_count_next;
     data_count_t data_count, data_count_next;
     data_t                   data_out_next;
-    logic        parity_bit, parity_bit_next;
     logic                    done_tick_next;
     logic                    error_next;
-    
+
     logic        first_stop_bit_invalid_now;
     logic        parity_bit_invalid_now;
 
@@ -80,7 +79,6 @@ module uart_rx #(
                 tick_count <= tick_count_next;
                 data_count <= data_count_next;
                 data_out   <= data_out_next;
-                parity_bit <= parity_bit_next;
                 done_tick  <= done_tick_next;
                 error      <= error_next;
             end
@@ -90,7 +88,7 @@ module uart_rx #(
     assign parity_bit_invalid_now = (state == PARITY)
                                  && (tick_count == DATA_SAMPLE_TICK)
                                  && parity_error(^{data_out, rx_sync_2});
-    
+
     // only validate the first stop bit
     assign first_stop_bit_invalid_now = (state == STOP)
                                       && (tick_count == DATA_SAMPLE_TICK)
@@ -101,7 +99,6 @@ module uart_rx #(
         tick_count_next = tick_count;
         data_count_next = data_count;
         data_out_next   = data_out;
-        parity_bit_next = parity_bit;
         done_tick_next  = 1'b0;
         error_next      = error || parity_bit_invalid_now || first_stop_bit_invalid_now;
 
@@ -129,7 +126,7 @@ module uart_rx #(
                 end
             end
 
-            DATA:
+            DATA: begin
                 if (tick_count == DATA_SAMPLE_TICK) begin
                     tick_count_next           = '0;
                     data_out_next[data_count] = rx_sync_2;
@@ -140,15 +137,16 @@ module uart_rx #(
                 end else begin
                     tick_count_next = tick_count + 1;
                 end
+            end
 
-            PARITY:
+            PARITY: begin
                 if (tick_count == DATA_SAMPLE_TICK) begin
                     state_next      = STOP;
                     tick_count_next = '0;
-                    parity_bit_next = rx_sync_2;
                 end else begin
                     tick_count_next = tick_count + 1;
                 end
+            end
 
             STOP: begin
                 if (tick_count == tick_count_t'(STOP_TICKS-1)) begin
