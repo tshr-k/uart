@@ -11,7 +11,15 @@
 #include <string_view>
 
 #include "verilated.h"
+#include "verilated_cov.h"
 #include "verilated_fst_c.h"
+
+
+// Set by main(): each DutFixture writes its coverage to
+// "<coverage_prefix>_<n>.dat", and passes the saved arguments to its context.
+inline std::filesystem::path coverage_prefix;
+inline int saved_argc = 0;
+inline char** saved_argv = nullptr;
 
 
 template<typename Dut>
@@ -97,11 +105,19 @@ private:
 
 template<typename Dut>
 struct DutFixture {
-    // DutFixture owns dut and trace
+    // DutFixture owns context, dut and trace.
+    // Each fixture gets its own context, so its coverage database only holds
+    // pointers into this fixture's dut. ctx is declared before dut so that it
+    // is constructed before, and destroyed after, the dut.
+    std::unique_ptr<VerilatedContext> ctx;
     std::unique_ptr<Dut> dut;
     Sim<Dut> sim;
 
-    DutFixture() : dut{std::make_unique<Dut>()}, sim{dut.get(), trace_.get()} {}
+    DutFixture()
+        : ctx{make_context()}
+        , dut{std::make_unique<Dut>(ctx.get())}
+        , sim{dut.get(), trace_.get()}
+    {}
 
     // no copying allowed
     DutFixture(const DutFixture&) = delete;
@@ -111,6 +127,7 @@ struct DutFixture {
         if (trace_open_) {
             trace_->close();
         }
+        write_coverage();
     }
 
     void open_trace(std::string_view wave_dir, std::string_view wave_name) {
@@ -138,6 +155,28 @@ struct DutFixture {
     void dut_reset();
 
 private:
+    static std::unique_ptr<VerilatedContext> make_context() {
+        auto ctx = std::make_unique<VerilatedContext>();
+        ctx->traceEverOn(true);
+        if (saved_argv != nullptr) {
+            ctx->commandArgs(saved_argc, saved_argv);
+        }
+        return ctx;
+    }
+
+    void write_coverage() {
+        // the dut's coverage counters live inside the dut, so this must run
+        // while the dut is still alive (i.e. before members are destroyed)
+        if (coverage_prefix.empty()) {
+            return;
+        }
+        static int fixture_number = 0;
+        const auto path = std::format(
+            "{}_{}.dat", coverage_prefix.string(), fixture_number++
+        );
+        ctx->coveragep()->write(path.c_str());
+    }
+
     std::unique_ptr<VerilatedFstC> trace_ = nullptr;
     bool trace_open_ = false;
 };
